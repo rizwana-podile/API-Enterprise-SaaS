@@ -1,4 +1,4 @@
-﻿require('dotenv').config();
+require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
@@ -29,9 +29,23 @@ const notificationRoutes = require('./routes/notifications');
 
 const app = express();
 
+const User = require('./models/User');
+const { seedDatabase } = require('./seeds/seedData');
+
 // Database Connection
 if (process.env.NODE_ENV !== 'test') {
-  connectDB();
+  connectDB().then(async () => {
+    try {
+      const userCount = await User.countDocuments();
+      if (userCount === 0) {
+        console.log('[Server] Database is empty. Automatically running initial seed data...');
+        await seedDatabase({ disconnect: false, exit: false, connect: false });
+        console.log('[Server] Initial seed completed successfully!');
+      }
+    } catch (seedErr) {
+      console.error('[Server] Auto-seed check error:', seedErr.message);
+    }
+  });
 }
 
 // Security & Parsing Middlewares

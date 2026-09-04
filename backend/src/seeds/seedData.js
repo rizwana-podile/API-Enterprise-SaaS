@@ -1,4 +1,4 @@
-﻿require('dotenv').config();
+require('dotenv').config();
 const mongoose = require('mongoose');
 const crypto = require('crypto');
 const { connectDB, disconnectDB } = require('../config/db');
@@ -27,10 +27,12 @@ const getApisData = require('./data/apis');
 
 const hashKey = (key) => crypto.createHash('sha256').update(key).digest('hex');
 
-const runSeed = async () => {
+const runSeed = async ({ disconnect = true, exit = true, connect = true } = {}) => {
   try {
-    await connectDB();
-    console.log('[Seed] Connected to database. Clearing all collections...');
+    if (connect && mongoose.connection.readyState !== 1) {
+      await connectDB();
+    }
+    console.log('[Seed] Database ready. Seeding demo collections...');
 
     await Promise.all([
       User.deleteMany({}),
@@ -414,13 +416,26 @@ const runSeed = async () => {
     console.log('Consumer:  sarah@apimarket.com    / Consumer@123456 (Sarah Chen)');
     console.log('----------------------------------------------------');
 
-    await disconnectDB();
-    process.exit(0);
+    if (disconnect) {
+      await disconnectDB();
+    }
+    if (exit) {
+      process.exit(0);
+    }
   } catch (err) {
     console.error('❌ Error during seeding:', err);
-    await disconnectDB();
-    process.exit(1);
+    if (disconnect) {
+      await disconnectDB();
+    }
+    if (exit) {
+      process.exit(1);
+    }
+    throw err;
   }
 };
 
-runSeed();
+if (require.main === module) {
+  runSeed();
+}
+
+module.exports = { seedDatabase: runSeed };
