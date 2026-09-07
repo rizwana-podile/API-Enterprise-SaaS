@@ -10,7 +10,7 @@ print(f"Destination zip file: {output_zip}")
 if os.path.exists(output_zip):
     try:
         os.remove(output_zip)
-        print("Removed previous oversized zip.")
+        print("Removed previous zip.")
     except Exception as e:
         print(f"Warning removing previous zip: {e}")
 
@@ -25,7 +25,11 @@ with zipfile.ZipFile(output_zip, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as 
         for file in files:
             if file.endswith('.zip'):
                 continue
-            if file == '.env':  # Do not include real .env with secret keys
+            # Exclude all .env files (real or example .env) - only example.env is used
+            if file.startswith('.env') or file.endswith('.env'):
+                continue
+            # Exclude open-source license files
+            if file.upper().startswith('LICENSE'):
                 continue
                 
             full_path = os.path.join(root, file)

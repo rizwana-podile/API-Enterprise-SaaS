@@ -132,4 +132,4 @@ All 12 test suites are configured with in-memory DB isolation and run in band wi
 
 ## 📄 License
 
-MIT License. Designed and engineered for production SaaS scalability.
+Proprietary Software. All Rights Reserved. Designed and engineered for production enterprise SaaS scalability.
