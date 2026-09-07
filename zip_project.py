@@ -25,8 +25,8 @@ with zipfile.ZipFile(output_zip, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as 
         for file in files:
             if file.endswith('.zip'):
                 continue
-            # Exclude all .env files (real or example .env) - only example.env is used
-            if file.startswith('.env') or file.endswith('.env'):
+            # Exclude all .env files and files starting with .env (e.g. .env, .env.local, .env.example)
+            if file == '.env' or file.startswith('.env.'):
                 continue
             # Exclude open-source license files
             if file.upper().startswith('LICENSE'):
