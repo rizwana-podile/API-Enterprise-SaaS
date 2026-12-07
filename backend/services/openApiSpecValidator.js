@@ -7,9 +7,50 @@ class OpenApiSpecValidator {
   constructor() {
     this.rules = new Map();
   }
+
+  /**
+   * Validates OpenAPI 3.x / Swagger 2.0 specification structure and returns errors and warnings.
+   */
   validateSpec(spec) {
-    if (!spec || typeof spec !== "object") return { valid: false, errors: ["Invalid spec"] };
-    return { valid: true, errors: [], warnings: [] };
+    if (!spec || typeof spec !== 'object' || Array.isArray(spec)) {
+      return { valid: false, errors: ['Invalid spec: expected an OpenAPI object'], warnings: [] };
+    }
+
+    const errors = [];
+    const warnings = [];
+    const version = spec.openapi || spec.swagger;
+    if (typeof version !== 'string' || !/^(3\.\d+\.\d+|2\.0)$/.test(version.trim())) {
+      errors.push('Missing or unsupported OpenAPI/Swagger version');
+    }
+
+    if (!spec.info || typeof spec.info !== 'object' || typeof spec.info.title !== 'string' || !spec.info.title.trim()) {
+      errors.push('Missing info.title');
+    }
+    if (!spec.info || typeof spec.info.version !== 'string' || !spec.info.version.trim()) {
+      warnings.push('Missing info.version');
+    }
+
+    if (!spec.paths || typeof spec.paths !== 'object' || Array.isArray(spec.paths) || Object.keys(spec.paths).length === 0) {
+      errors.push('Missing or empty paths object');
+    } else {
+      for (const [pathKey, methods] of Object.entries(spec.paths)) {
+        if (!pathKey.startsWith('/')) {
+          errors.push(`Path "${pathKey}" must start with "/"`);
+        }
+        if (!methods || typeof methods !== 'object') {
+          errors.push(`Path "${pathKey}" must map to HTTP method definitions`);
+          continue;
+        }
+        for (const [method, op] of Object.entries(methods)) {
+          if (method === 'parameters' || method === 'servers') continue;
+          if (!op || typeof op !== 'object' || !op.responses || Object.keys(op.responses).length === 0) {
+            warnings.push(`Operation ${method.toUpperCase()} ${pathKey} is missing responses`);
+          }
+        }
+      }
+    }
+
+    return { valid: errors.length === 0, errors, warnings };
   }
 }
 

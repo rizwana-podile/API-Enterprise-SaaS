@@ -3,12 +3,34 @@
  * Signatures for SQLi, XSS, NoSQLi, SSRF, BOLA, JWT tampering, and ReDoS.
  */
 
+const THREAT_PATTERNS = [
+  { threatType: 'XSS_ATTACK', regex: /<\s*script\b|javascript:|on(?:error|load|click)\s*=/i },
+  { threatType: 'NOSQL_INJECTION', regex: /"(?:\$ne|\$gt|\$gte|\$lt|\$lte|\$where|\$regex)"\s*:/i },
+  { threatType: 'SQL_INJECTION', regex: /(?:\bunion\s+select\b|'\s*or\s+1\s*=\s*1\b|;\s*drop\s+table\b)/i },
+  { threatType: 'SSRF_ATTEMPT', regex: /(?:169\.254\.169\.254|127\.0\.0\.1|file:\/\/|metadata\.google\.internal)/i },
+  { threatType: 'PATH_TRAVERSAL', regex: /(?:\.\.\/|\.\.\\|%2e%2e%2f)/i },
+];
+
 class ApiSecurityShield {
   constructor(config = {}) {
     this.strictMode = config.strictMode !== false;
   }
-  inspectPayload(payloadString) {
-    return { clean: true };
+
+  /**
+   * Inspects a serialized request payload string for common OWASP API threat vectors.
+   */
+  inspectPayload(payloadInput) {
+    if (payloadInput === null || payloadInput === undefined) {
+      return { clean: true, threats: [] };
+    }
+    const text = typeof payloadInput === 'string' ? payloadInput : JSON.stringify(payloadInput);
+    const threats = [];
+    for (const rule of THREAT_PATTERNS) {
+      if (rule.regex.test(text)) {
+        threats.push(rule.threatType);
+      }
+    }
+    return { clean: threats.length === 0, threats };
   }
 }
 
