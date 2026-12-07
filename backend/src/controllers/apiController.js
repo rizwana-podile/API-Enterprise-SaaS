@@ -5,6 +5,9 @@ const Plan = require('../models/Plan');
 const Review = require('../models/Review');
 const asyncHandler = require('../utils/asyncHandler');
 
+const MAX_LIMIT = 50;
+const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 // @route   GET /api/apis
 // @access  Public
 exports.getMarketplaceApis = asyncHandler(async (req, res) => {
@@ -13,11 +16,12 @@ exports.getMarketplaceApis = asyncHandler(async (req, res) => {
   let query = { status: 'approved', visibility: 'public' };
 
   // Category filter by ID or Slug
-  if (category && category !== 'all') {
-    if (category.match(/^[0-9a-fA-F]{24}$/)) {
-      query.category = category;
+  if (typeof category === 'string' && category.trim() && category !== 'all') {
+    const cleanCat = category.trim();
+    if (cleanCat.match(/^[0-9a-fA-F]{24}$/)) {
+      query.category = cleanCat;
     } else {
-      const catObj = await Category.findOne({ slug: category });
+      const catObj = await Category.findOne({ slug: cleanCat });
       if (catObj) {
         query.category = catObj._id;
       }
@@ -25,7 +29,7 @@ exports.getMarketplaceApis = asyncHandler(async (req, res) => {
   }
 
   // Pricing filter
-  if (pricing) {
+  if (typeof pricing === 'string') {
     if (pricing === 'free') {
       query.pricingType = 'free';
     } else if (pricing === 'paid') {
@@ -34,17 +38,22 @@ exports.getMarketplaceApis = asyncHandler(async (req, res) => {
   }
 
   // Rating filter
-  if (rating) {
-    query.averageRating = { $gte: Number(rating) };
+  if (rating !== undefined && rating !== '') {
+    const numericRating = Number(rating);
+    if (!Number.isFinite(numericRating) || numericRating < 1 || numericRating > 5) {
+      return res.status(400).json({ success: false, message: 'Rating filter must be between 1 and 5' });
+    }
+    query.averageRating = { $gte: numericRating };
   }
 
-  // Search filter (text search or regex on name / description / tags)
-  if (search && search.trim()) {
-    const s = search.trim();
+  // Search filter (escaped regex to prevent ReDoS/SyntaxError)
+  if (typeof search === 'string' && search.trim()) {
+    const escaped = escapeRegex(search.trim().slice(0, 100));
+    const rx = new RegExp(escaped, 'i');
     query.$or = [
-      { name: { $regex: s, $options: 'i' } },
-      { description: { $regex: s, $options: 'i' } },
-      { tags: { $in: [new RegExp(s, 'i')] } },
+      { name: { $regex: escaped, $options: 'i' } },
+      { description: { $regex: escaped, $options: 'i' } },
+      { tags: { $in: [rx] } },
     ];
   }
 
@@ -58,8 +67,10 @@ exports.getMarketplaceApis = asyncHandler(async (req, res) => {
     sortOption = { name: 1 };
   }
 
-  const pageNum = parseInt(page, 10) || 1;
-  const limitNum = parseInt(limit, 10) || 9;
+  const parsedPage = parseInt(page, 10);
+  const parsedLimit = parseInt(limit, 10);
+  const pageNum = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
+  const limitNum = Number.isFinite(parsedLimit) && parsedLimit > 0 ? Math.min(parsedLimit, MAX_LIMIT) : 9;
   const skip = (pageNum - 1) * limitNum;
 
   const total = await API.countDocuments(query);
