@@ -1,5 +1,6 @@
 ﻿const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const { getJwtSecret } = require('../config/jwt');
 
 const protect = async (req, res, next) => {
   let token;
@@ -21,7 +22,7 @@ const protect = async (req, res, next) => {
   try {
     const decoded = jwt.verify(
       token,
-      process.env.JWT_SECRET || 'super_secret_jwt_key_api_marketplace_development_2025_secure'
+      getJwtSecret()
     );
 
     const user = await User.findById(decoded.id).select('-password');
@@ -77,7 +78,7 @@ const optionalAuth = async (req, res, next) => {
   try {
     const decoded = jwt.verify(
       token,
-      process.env.JWT_SECRET || 'super_secret_jwt_key_api_marketplace_development_2025_secure'
+      getJwtSecret()
     );
     const user = await User.findById(decoded.id).select('-password');
     if (user && user.status !== 'suspended') {
