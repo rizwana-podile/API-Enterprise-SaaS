@@ -1,15 +1,18 @@
 ﻿const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const { getJwtSecret } = require('../config/jwt');
+
+const extractBearerToken = (req) => {
+  const header = req.headers && req.headers.authorization;
+  if (typeof header !== 'string' || !header.startsWith('Bearer ')) {
+    return null;
+  }
+  const token = header.slice(7).trim();
+  return token || null;
+};
 
 const protect = async (req, res, next) => {
-  let token;
-
-  if (
-    req.headers.authorization &&
-    req.headers.authorization.startsWith('Bearer')
-  ) {
-    token = req.headers.authorization.split(' ')[1];
-  }
+  const token = extractBearerToken(req);
 
   if (!token) {
     return res.status(401).json({
@@ -19,10 +22,7 @@ const protect = async (req, res, next) => {
   }
 
   try {
-    const decoded = jwt.verify(
-      token,
-      process.env.JWT_SECRET || 'super_secret_jwt_key_api_marketplace_development_2025_secure'
-    );
+    const decoded = jwt.verify(token, getJwtSecret());
 
     const user = await User.findById(decoded.id).select('-password');
     if (!user) {
@@ -62,23 +62,14 @@ const authorize = (...roles) => {
 };
 
 const optionalAuth = async (req, res, next) => {
-  let token;
-  if (
-    req.headers.authorization &&
-    req.headers.authorization.startsWith('Bearer')
-  ) {
-    token = req.headers.authorization.split(' ')[1];
-  }
+  const token = extractBearerToken(req);
 
   if (!token) {
     return next();
   }
 
   try {
-    const decoded = jwt.verify(
-      token,
-      process.env.JWT_SECRET || 'super_secret_jwt_key_api_marketplace_development_2025_secure'
-    );
+    const decoded = jwt.verify(token, getJwtSecret());
     const user = await User.findById(decoded.id).select('-password');
     if (user && user.status !== 'suspended') {
       req.user = user;
