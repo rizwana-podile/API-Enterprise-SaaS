@@ -8,6 +8,7 @@ const swaggerUi = require('swagger-ui-express');
 const swaggerSpec = require('./config/swagger');
 const { connectDB } = require('./config/db');
 const errorHandler = require('./middleware/errorHandler');
+const { buildCorsOptions } = require('./config/cors');
 
 // Route imports
 const authRoutes = require('./routes/auth');
@@ -54,15 +55,10 @@ app.use(
     contentSecurityPolicy: false, // allow swagger-ui and inline scripts
   })
 );
-app.use(
-  cors({
-    origin: '*',
-    credentials: true,
-  })
-);
+app.use(cors(buildCorsOptions()));
 app.use(morgan('dev'));
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+app.use(express.json({ limit: '2mb' }));
+app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 
 // Global Rate Limiter
 const limiter = rateLimit({
