@@ -1,9 +1,22 @@
 ﻿const APIKey = require('../models/APIKey');
 const crypto = require('crypto');
+const mongoose = require('mongoose');
 const asyncHandler = require('../utils/asyncHandler');
+
+const MAX_USAGE_LIMIT = 10_000_000;
 
 // Hash helper
 const hashKey = (key) => crypto.createHash('sha256').update(key).digest('hex');
+
+const createKeyMaterial = () => {
+  const randomBytes = crypto.randomBytes(18).toString('hex');
+  const rawKey = `ak_live_${randomBytes}`;
+  return {
+    rawKey,
+    keyHash: hashKey(rawKey),
+    maskedKey: `ak_live_${rawKey.slice(8, 12)}...${rawKey.slice(-4)}`,
+  };
+};
 
 // @route   GET /api/api-keys
 // @access  Private (Consumer)
@@ -24,19 +37,28 @@ exports.getMyKeys = asyncHandler(async (req, res) => {
 exports.generateKey = asyncHandler(async (req, res) => {
   const { name, apiId, usageLimit = 10000 } = req.body;
 
-  // Generate random secure key
-  const randomBytes = crypto.randomBytes(18).toString('hex');
-  const rawKey = `ak_live_${randomBytes}`;
-  const keyHash = hashKey(rawKey);
-  const maskedKey = `ak_live_${rawKey.slice(8, 12)}...${rawKey.slice(-4)}`;
+  if (name !== undefined && name !== null && (typeof name !== 'string' || !name.trim() || name.trim().length > 80)) {
+    return res.status(400).json({ success: false, message: 'Key name must be a non-empty string up to 80 characters' });
+  }
+
+  const parsedLimit = Number(usageLimit);
+  if (!Number.isInteger(parsedLimit) || parsedLimit < 1 || parsedLimit > MAX_USAGE_LIMIT) {
+    return res.status(400).json({ success: false, message: `Usage limit must be an integer between 1 and ${MAX_USAGE_LIMIT}` });
+  }
+
+  if (apiId && (typeof apiId !== 'string' || !mongoose.Types.ObjectId.isValid(apiId))) {
+    return res.status(400).json({ success: false, message: 'Invalid API ID format' });
+  }
+
+  const { rawKey, keyHash, maskedKey } = createKeyMaterial();
 
   const apiKey = await APIKey.create({
     user: req.user._id,
     api: apiId || null,
-    name: name || 'Default Production Key',
+    name: typeof name === 'string' && name.trim() ? name.trim() : 'Default Production Key',
     keyHash,
     maskedKey,
-    usageLimit,
+    usageLimit: parsedLimit,
   });
 
   res.status(201).json({
@@ -58,6 +80,10 @@ exports.generateKey = asyncHandler(async (req, res) => {
 // @route   PUT /api/api-keys/:id/revoke
 // @access  Private (Consumer)
 exports.revokeKey = asyncHandler(async (req, res) => {
+  if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+    return res.status(400).json({ success: false, message: 'Invalid API Key ID format' });
+  }
+
   const apiKey = await APIKey.findById(req.params.id);
 
   if (!apiKey) {
@@ -66,6 +92,10 @@ exports.revokeKey = asyncHandler(async (req, res) => {
 
   if (apiKey.user.toString() !== req.user._id.toString()) {
     return res.status(403).json({ success: false, message: 'Not authorized' });
+  }
+
+  if (apiKey.status === 'revoked') {
+    return res.status(400).json({ success: false, message: 'API Key is already revoked' });
   }
 
   apiKey.status = 'revoked';
@@ -81,6 +111,10 @@ exports.revokeKey = asyncHandler(async (req, res) => {
 // @route   POST /api/api-keys/:id/regenerate
 // @access  Private (Consumer)
 exports.regenerateKey = asyncHandler(async (req, res) => {
+  if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+    return res.status(400).json({ success: false, message: 'Invalid API Key ID format' });
+  }
+
   const oldKey = await APIKey.findById(req.params.id);
 
   if (!oldKey) {
@@ -91,15 +125,15 @@ exports.regenerateKey = asyncHandler(async (req, res) => {
     return res.status(403).json({ success: false, message: 'Not authorized' });
   }
 
+  if (oldKey.status === 'revoked') {
+    return res.status(400).json({ success: false, message: 'Cannot regenerate a revoked API Key' });
+  }
+
   // Revoke old key
   oldKey.status = 'revoked';
   await oldKey.save();
 
-  // Generate new key
-  const randomBytes = crypto.randomBytes(18).toString('hex');
-  const rawKey = `ak_live_${randomBytes}`;
-  const keyHash = hashKey(rawKey);
-  const maskedKey = `ak_live_${rawKey.slice(8, 12)}...${rawKey.slice(-4)}`;
+  const { rawKey, keyHash, maskedKey } = createKeyMaterial();
 
   const newKey = await APIKey.create({
     user: req.user._id,
