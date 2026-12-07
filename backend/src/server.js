@@ -114,11 +114,18 @@ app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000;
 
-if (process.env.NODE_ENV !== 'test') {
-  app.listen(PORT, () => {
+if (process.env.NODE_ENV !== 'test' && require.main === module) {
+  const server = app.listen(PORT, () => {
     console.log(`[Server] NexusAPI Marketplace server running in ${process.env.NODE_ENV || 'development'} mode on port ${PORT}`);
     console.log(`[Docs] Swagger OpenAPI available at http://localhost:${PORT}/api-docs`);
   });
+
+  const shutdown = (signal) => {
+    console.log(`[Server] ${signal} received. Closing NexusAPI HTTP server...`);
+    server.close(() => process.exit(0));
+  };
+  process.once('SIGINT', () => shutdown('SIGINT'));
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
 }
 
 module.exports = app;
