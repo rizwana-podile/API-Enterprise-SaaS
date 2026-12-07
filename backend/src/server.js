@@ -28,9 +28,22 @@ const reportRoutes = require('./routes/reports');
 const notificationRoutes = require('./routes/notifications');
 
 const app = express();
+app.disable('x-powered-by');
 
 const User = require('./models/User');
 const { seedDatabase } = require('./seeds/seedData');
+
+const getAllowedCorsOrigins = () => {
+  const raw = process.env.CORS_ORIGIN || process.env.CLIENT_URL || '';
+  const configured = raw
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+  if (configured.length > 0) {
+    return configured;
+  }
+  return ['http://localhost:5173', 'http://localhost:5177', 'http://127.0.0.1:5173', 'http://127.0.0.1:5177'];
+};
 
 // Database Connection
 if (process.env.NODE_ENV !== 'test') {
@@ -54,10 +67,19 @@ app.use(
     contentSecurityPolicy: false, // allow swagger-ui and inline scripts
   })
 );
+const allowedOrigins = getAllowedCorsOrigins();
 app.use(
   cors({
-    origin: '*',
-    credentials: true,
+    origin: (origin, callback) => {
+      if (!origin || process.env.NODE_ENV === 'test') {
+        return callback(null, true);
+      }
+      if (allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+      return callback(new Error(`Origin ${origin} not allowed by CORS`));
+    },
+    credentials: !allowedOrigins.includes('*'),
   })
 );
 app.use(morgan('dev'));

@@ -1,12 +1,27 @@
 ﻿const User = require('../models/User');
 const jwt = require('jsonwebtoken');
 const asyncHandler = require('../utils/asyncHandler');
+const { getJwtSecret, getJwtExpiresIn } = require('../config/jwt');
+
+const isSafeProfileUrl = (value, { allowRelative = false } = {}) => {
+  if (value === '') return true;
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (!trimmed) return true;
+  if (allowRelative && trimmed.startsWith('/')) return !trimmed.startsWith('//');
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
 
 const sendTokenResponse = (user, statusCode, res) => {
   const token = jwt.sign(
     { id: user._id, role: user.role },
-    process.env.JWT_SECRET || 'super_secret_jwt_key_api_marketplace_development_2025_secure',
-    { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
+    getJwtSecret(),
+    { expiresIn: getJwtExpiresIn() }
   );
 
   const userData = {
@@ -34,14 +49,29 @@ const sendTokenResponse = (user, statusCode, res) => {
 exports.register = asyncHandler(async (req, res) => {
   const { name, email, password, role, company, bio } = req.body;
 
-  if (!name || !email || !password) {
+  if (
+    typeof name !== 'string' ||
+    !name.trim() ||
+    typeof email !== 'string' ||
+    !email.trim() ||
+    typeof password !== 'string' ||
+    !password
+  ) {
     return res.status(400).json({
       success: false,
       message: 'Please provide name, email, and password',
     });
   }
 
-  const existing = await User.findOne({ email: email.toLowerCase() });
+  if (password.length < 6) {
+    return res.status(400).json({
+      success: false,
+      message: 'Password must be at least 6 characters',
+    });
+  }
+
+  const normalizedEmail = email.trim().toLowerCase();
+  const existing = await User.findOne({ email: normalizedEmail });
   if (existing) {
     return res.status(400).json({
       success: false,
@@ -53,12 +83,12 @@ exports.register = asyncHandler(async (req, res) => {
   const userRole = role === 'provider' ? 'provider' : 'consumer';
 
   const user = await User.create({
-    name,
-    email: email.toLowerCase(),
+    name: name.trim(),
+    email: normalizedEmail,
     password,
     role: userRole,
-    company: company || '',
-    bio: bio || '',
+    company: typeof company === 'string' ? company.trim() : '',
+    bio: typeof bio === 'string' ? bio.trim() : '',
   });
 
   sendTokenResponse(user, 201, res);
@@ -69,14 +99,19 @@ exports.register = asyncHandler(async (req, res) => {
 exports.login = asyncHandler(async (req, res) => {
   const { email, password } = req.body;
 
-  if (!email || !password) {
+  if (
+    typeof email !== 'string' ||
+    !email.trim() ||
+    typeof password !== 'string' ||
+    !password
+  ) {
     return res.status(400).json({
       success: false,
       message: 'Please provide both email and password',
     });
   }
 
-  const user = await User.findOne({ email: email.toLowerCase() }).select('+password');
+  const user = await User.findOne({ email: email.trim().toLowerCase() }).select('+password');
   if (!user) {
     return res.status(401).json({
       success: false,
@@ -117,12 +152,26 @@ exports.getMe = asyncHandler(async (req, res) => {
 exports.updateProfile = asyncHandler(async (req, res) => {
   const { name, company, bio, website, avatar } = req.body;
 
+  if (website !== undefined && !isSafeProfileUrl(website)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Website must be a valid HTTP or HTTPS URL',
+    });
+  }
+
+  if (avatar !== undefined && !isSafeProfileUrl(avatar, { allowRelative: true })) {
+    return res.status(400).json({
+      success: false,
+      message: 'Avatar must be a valid HTTP, HTTPS, or relative URL',
+    });
+  }
+
   const fieldsToUpdate = {};
-  if (name !== undefined) fieldsToUpdate.name = name;
-  if (company !== undefined) fieldsToUpdate.company = company;
-  if (bio !== undefined) fieldsToUpdate.bio = bio;
-  if (website !== undefined) fieldsToUpdate.website = website;
-  if (avatar !== undefined) fieldsToUpdate.avatar = avatar;
+  if (typeof name === 'string') fieldsToUpdate.name = name.trim();
+  if (typeof company === 'string') fieldsToUpdate.company = company.trim();
+  if (typeof bio === 'string') fieldsToUpdate.bio = bio.trim();
+  if (typeof website === 'string') fieldsToUpdate.website = website.trim();
+  if (typeof avatar === 'string') fieldsToUpdate.avatar = avatar.trim();
 
   const user = await User.findByIdAndUpdate(req.user.id, fieldsToUpdate, {
     new: true,
@@ -140,7 +189,12 @@ exports.updateProfile = asyncHandler(async (req, res) => {
 exports.changePassword = asyncHandler(async (req, res) => {
   const { currentPassword, newPassword } = req.body;
 
-  if (!currentPassword || !newPassword) {
+  if (
+    typeof currentPassword !== 'string' ||
+    !currentPassword ||
+    typeof newPassword !== 'string' ||
+    !newPassword
+  ) {
     return res.status(400).json({
       success: false,
       message: 'Please provide current password and new password',
