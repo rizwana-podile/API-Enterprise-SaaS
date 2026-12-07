@@ -8,8 +8,34 @@ class OpenApiSpecValidator {
     this.rules = new Map();
   }
   validateSpec(spec) {
-    if (!spec || typeof spec !== "object") return { valid: false, errors: ["Invalid spec"] };
-    return { valid: true, errors: [], warnings: [] };
+    const errors = [];
+    const warnings = [];
+    if (!spec || typeof spec !== "object" || Array.isArray(spec)) {
+      return { valid: false, errors: ["Invalid OpenAPI specification object"], warnings };
+    }
+    if (!spec.openapi || !/^3\.\d+\.\d+$/.test(String(spec.openapi))) {
+      errors.push("Missing or unsupported 'openapi' 3.x version field");
+    }
+    if (!spec.info || !spec.info.title || !spec.info.version) {
+      errors.push("Specification 'info.title' and 'info.version' are required");
+    }
+    if (!spec.paths || typeof spec.paths !== "object" || Object.keys(spec.paths).length === 0) {
+      errors.push("Specification must define at least one path under 'paths'");
+    } else {
+      const validMethods = new Set(["get", "post", "put", "patch", "delete", "options", "head"]);
+      for (const [routePath, methods] of Object.entries(spec.paths)) {
+        if (!routePath.startsWith("/")) {
+          errors.push(`Path '${routePath}' must start with '/'`);
+        }
+        if (!methods || typeof methods !== "object") continue;
+        for (const [method, op] of Object.entries(methods)) {
+          if (validMethods.has(method.toLowerCase()) && (!op || !op.responses)) {
+            warnings.push(`Operation ${method.toUpperCase()} ${routePath} is missing 'responses'`);
+          }
+        }
+      }
+    }
+    return { valid: errors.length === 0, errors, warnings };
   }
 }
 
