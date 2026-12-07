@@ -1,42 +1,50 @@
 ﻿const errorHandler = (err, req, res, next) => {
-  let error = { ...err };
-  error.message = err.message;
+  const safeErr = err && typeof err === 'object' ? err : { message: String(err || 'Internal Server Error') };
 
-  console.error('[Error]', err);
+  if (process.env.NODE_ENV !== 'test') {
+    console.error('[Error]', safeErr);
+  }
 
   // Mongoose bad ObjectId
-  if (err.name === 'CastError') {
-    const message = `Resource not found with id of ${err.value}`;
+  if (safeErr.name === 'CastError') {
+    const message = `Resource not found with id of ${safeErr.value}`;
     return res.status(404).json({ success: false, message });
   }
 
   // Mongoose duplicate key
-  if (err.code === 11000) {
-    const field = Object.keys(err.keyValue)[0];
+  if (safeErr.code === 11000) {
+    const keys = safeErr.keyValue && typeof safeErr.keyValue === 'object' ? Object.keys(safeErr.keyValue) : [];
+    const field = keys[0] || 'field';
     const message = `Duplicate value entered for '${field}'. Please use another value.`;
     return res.status(400).json({ success: false, message });
   }
 
   // Mongoose validation error
-  if (err.name === 'ValidationError') {
-    const message = Object.values(err.errors)
-      .map((val) => val.message)
-      .join(', ');
+  if (safeErr.name === 'ValidationError') {
+    const errors = safeErr.errors && typeof safeErr.errors === 'object' ? Object.values(safeErr.errors) : [];
+    const message = errors.map((val) => val && val.message).filter(Boolean).join(', ') || 'Validation failed';
     return res.status(400).json({ success: false, message });
   }
 
   // JWT errors
-  if (err.name === 'JsonWebTokenError') {
+  if (safeErr.name === 'JsonWebTokenError') {
     return res.status(401).json({ success: false, message: 'Invalid token' });
   }
 
-  if (err.name === 'TokenExpiredError') {
+  if (safeErr.name === 'TokenExpiredError') {
     return res.status(401).json({ success: false, message: 'Token expired' });
   }
 
-  res.status(error.statusCode || 500).json({
+  const rawCode = Number(safeErr.statusCode);
+  const statusCode = Number.isInteger(rawCode) && rawCode >= 400 && rawCode <= 599 ? rawCode : 500;
+  const message =
+    statusCode >= 500 && process.env.NODE_ENV === 'production'
+      ? 'Internal Server Error'
+      : safeErr.message || 'Internal Server Error';
+
+  res.status(statusCode).json({
     success: false,
-    message: error.message || 'Internal Server Error',
+    message,
   });
 };
 
