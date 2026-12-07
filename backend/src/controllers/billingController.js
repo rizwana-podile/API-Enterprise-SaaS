@@ -4,6 +4,7 @@ const Subscription = require('../models/Subscription');
 const Plan = require('../models/Plan');
 const API = require('../models/API');
 const Notification = require('../models/Notification');
+const mongoose = require('mongoose');
 const asyncHandler = require('../utils/asyncHandler');
 
 // @route   GET /api/billing/history
@@ -29,6 +30,10 @@ exports.getBillingHistory = asyncHandler(async (req, res) => {
 // @route   GET /api/billing/invoices/:id
 // @access  Private (Consumer, Admin)
 exports.getInvoiceDetails = asyncHandler(async (req, res) => {
+  if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+    return res.status(400).json({ success: false, message: 'Invalid invoice ID format' });
+  }
+
   const invoice = await Invoice.findById(req.params.id)
     .populate('user', 'name email company')
     .populate('api', 'name slug logo')
