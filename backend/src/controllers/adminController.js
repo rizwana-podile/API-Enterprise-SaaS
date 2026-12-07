@@ -10,6 +10,11 @@ const Notification = require('../models/Notification');
 const PlatformSetting = require('../models/PlatformSetting');
 const asyncHandler = require('../utils/asyncHandler');
 
+const ALLOWED_ROLES = new Set(['consumer', 'provider', 'admin']);
+const ALLOWED_STATUSES = new Set(['active', 'suspended']);
+const MAX_ADMIN_LIMIT = 100;
+const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 // @route   GET /api/admin/overview
 // @access  Private (Admin)
 exports.getAdminOverview = asyncHandler(async (req, res) => {
@@ -106,18 +111,21 @@ exports.getUsers = asyncHandler(async (req, res) => {
   const { role, status, search, page = 1, limit = 10 } = req.query;
   const query = {};
 
-  if (role && role !== 'all') query.role = role;
-  if (status && status !== 'all') query.status = status;
-  if (search && search.trim()) {
+  if (typeof role === 'string' && role !== 'all' && ALLOWED_ROLES.has(role)) query.role = role;
+  if (typeof status === 'string' && status !== 'all' && ALLOWED_STATUSES.has(status)) query.status = status;
+  if (typeof search === 'string' && search.trim()) {
+    const escaped = escapeRegex(search.trim().slice(0, 100));
     query.$or = [
-      { name: { $regex: search.trim(), $options: 'i' } },
-      { email: { $regex: search.trim(), $options: 'i' } },
-      { company: { $regex: search.trim(), $options: 'i' } },
+      { name: { $regex: escaped, $options: 'i' } },
+      { email: { $regex: escaped, $options: 'i' } },
+      { company: { $regex: escaped, $options: 'i' } },
     ];
   }
 
-  const pageNum = parseInt(page, 10) || 1;
-  const limitNum = parseInt(limit, 10) || 10;
+  const parsedPage = parseInt(page, 10);
+  const parsedLimit = parseInt(limit, 10);
+  const pageNum = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
+  const limitNum = Number.isFinite(parsedLimit) && parsedLimit > 0 ? Math.min(parsedLimit, MAX_ADMIN_LIMIT) : 10;
   const skip = (pageNum - 1) * limitNum;
 
   const total = await User.countDocuments(query);
@@ -141,21 +149,31 @@ exports.getUsers = asyncHandler(async (req, res) => {
 exports.createUser = asyncHandler(async (req, res) => {
   const { name, email, password, role, company } = req.body;
 
-  if (!name || !email || !password) {
-    return res.status(400).json({ success: false, message: 'Name, email, and password are required' });
+  if (typeof name !== 'string' || !name.trim() || typeof email !== 'string' || !email.trim() || typeof password !== 'string') {
+    return res.status(400).json({ success: false, message: 'Valid name, email, and password are required' });
   }
 
-  const existing = await User.findOne({ email: email.toLowerCase() });
+  if (password.length < 6) {
+    return res.status(400).json({ success: false, message: 'Password must be at least 6 characters' });
+  }
+
+  const targetRole = role || 'consumer';
+  if (!ALLOWED_ROLES.has(targetRole)) {
+    return res.status(400).json({ success: false, message: 'Invalid role specified' });
+  }
+
+  const normalizedEmail = email.trim().toLowerCase();
+  const existing = await User.findOne({ email: normalizedEmail });
   if (existing) {
     return res.status(400).json({ success: false, message: 'Email is already registered' });
   }
 
   const user = await User.create({
-    name,
-    email: email.toLowerCase(),
+    name: name.trim(),
+    email: normalizedEmail,
     password,
-    role: role || 'consumer',
-    company: company || '',
+    role: targetRole,
+    company: typeof company === 'string' ? company.trim() : '',
   });
 
   res.status(201).json({
@@ -181,11 +199,21 @@ exports.updateUser = asyncHandler(async (req, res) => {
     return res.status(404).json({ success: false, message: 'User not found' });
   }
 
-  if (name) user.name = name;
-  if (email) user.email = email.toLowerCase();
-  if (role) user.role = role;
-  if (company !== undefined) user.company = company;
-  if (status) user.status = status;
+  if (typeof name === 'string' && name.trim()) user.name = name.trim();
+  if (typeof email === 'string' && email.trim()) user.email = email.trim().toLowerCase();
+  if (role !== undefined) {
+    if (!ALLOWED_ROLES.has(role)) {
+      return res.status(400).json({ success: false, message: 'Invalid role specified' });
+    }
+    user.role = role;
+  }
+  if (typeof company === 'string') user.company = company.trim();
+  if (status !== undefined) {
+    if (!ALLOWED_STATUSES.has(status)) {
+      return res.status(400).json({ success: false, message: 'Invalid status specified' });
+    }
+    user.status = status;
+  }
 
   await user.save();
 
