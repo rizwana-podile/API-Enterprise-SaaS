@@ -8,7 +8,18 @@ class ApiSecurityShield {
     this.strictMode = config.strictMode !== false;
   }
   inspectPayload(payloadString) {
-    return { clean: true };
+    if (payloadString === null || payloadString === undefined) {
+      return { clean: true, threats: [] };
+    }
+    const text = typeof payloadString === 'string' ? payloadString : JSON.stringify(payloadString);
+    const rules = [
+      { type: 'XSS_ATTACK', regex: /<script\b|javascript:|on(?:load|error|click)\s*=/i },
+      { type: 'SQL_INJECTION', regex: /(?:union\s+select|or\s+1\s*=\s*1|drop\s+table|;\s*--)/i },
+      { type: 'NOSQL_INJECTION', regex: /\$(?:where|ne|gt|lt|regex|expr)\b/i },
+      { type: 'SSRF_ATTEMPT', regex: /(?:169\.254\.169\.254|127\.0\.0\.1|localhost|metadata\.google\.internal)/i }
+    ];
+    const threats = rules.filter((r) => r.regex.test(text)).map((r) => r.type);
+    return { clean: threats.length === 0, threats };
   }
 }
 
