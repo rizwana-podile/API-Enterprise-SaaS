@@ -12,12 +12,13 @@ const hashKey = (key) => crypto.createHash('sha256').update(key).digest('hex');
 // @access  Public with X-API-Key header
 exports.handleGatewayRequest = asyncHandler(async (req, res) => {
   const { apiSlug } = req.params;
-  const rawKey = req.headers['x-api-key'] || req.query.apiKey;
+  const candidateKey = req.headers['x-api-key'] ?? req.query.apiKey;
+  const rawKey = typeof candidateKey === 'string' ? candidateKey.trim() : '';
 
   if (!rawKey) {
     return res.status(401).json({
       success: false,
-      message: 'API Key missing. Provide header "x-api-key" or query param "?apiKey=..."',
+      message: 'API Key missing or invalid format. Provide a single string via "x-api-key" header.',
     });
   }
 
