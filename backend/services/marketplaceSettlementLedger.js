@@ -3,13 +3,51 @@
  * Double-entry bookkeeping engine, multi-currency conversion, and tax withholding.
  */
 
+const crypto = require('node:crypto');
+
 class DoubleEntryLedgerEngine {
   constructor() {
     this.accounts = new Map();
     this.journalEntries = [];
   }
+
+  getBalance(accountId) {
+    return this.accounts.get(accountId) || 0;
+  }
+
   postTransaction(debitAccount, creditAccount, amount, currency = "USD", memo = "") {
-    const entry = { id: `tx-${Date.now()}`, debitAccount, creditAccount, amount, currency, memo };
+    if (typeof debitAccount !== "string" || !debitAccount.trim()) {
+      throw new Error("debitAccount must be a non-empty string");
+    }
+    if (typeof creditAccount !== "string" || !creditAccount.trim()) {
+      throw new Error("creditAccount must be a non-empty string");
+    }
+    const cleanDebit = debitAccount.trim();
+    const cleanCredit = creditAccount.trim();
+    if (cleanDebit === cleanCredit) {
+      throw new Error("debitAccount and creditAccount must be distinct");
+    }
+    const numericAmount = Number(amount);
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      throw new Error("Transaction amount must be a positive finite number");
+    }
+    const roundedAmount = Math.round(numericAmount * 100) / 100;
+    const cleanCurrency = typeof currency === "string" && currency.trim()
+      ? currency.trim().toUpperCase().slice(0, 10)
+      : "USD";
+
+    const entry = {
+      id: `tx-${crypto.randomBytes(6).toString("hex")}`,
+      debitAccount: cleanDebit,
+      creditAccount: cleanCredit,
+      amount: roundedAmount,
+      currency: cleanCurrency,
+      memo: typeof memo === "string" ? memo.trim().slice(0, 240) : "",
+      createdAt: new Date().toISOString()
+    };
+
+    this.accounts.set(cleanDebit, Math.round((this.getBalance(cleanDebit) - roundedAmount) * 100) / 100);
+    this.accounts.set(cleanCredit, Math.round((this.getBalance(cleanCredit) + roundedAmount) * 100) / 100);
     this.journalEntries.push(entry);
     return entry;
   }
