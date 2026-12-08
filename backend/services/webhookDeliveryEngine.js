@@ -3,13 +3,38 @@
  * High-throughput webhook delivery, HMAC-SHA256 signing, and dead-letter queues.
  */
 
+const crypto = require('node:crypto');
+
 class WebhookDeliveryEngine {
   constructor() {
     this.retryMatrix = new Map();
   }
+
+  _serializePayload(payload) {
+    if (typeof payload === 'string') return payload;
+    if (Buffer.isBuffer(payload)) return payload;
+    if (payload && typeof payload === 'object') return JSON.stringify(payload);
+    throw new Error('Webhook payload must be a string, Buffer, or object');
+  }
+
   signPayload(secret, payload) {
-    const crypto = require("crypto");
-    return crypto.createHmac("sha256", secret).update(payload).digest("hex");
+    if (typeof secret !== 'string' || !secret.trim()) {
+      throw new Error('Webhook signing secret must be a non-empty string');
+    }
+    const serialized = this._serializePayload(payload);
+    return crypto.createHmac('sha256', secret).update(serialized).digest('hex');
+  }
+
+  verifySignature(secret, payload, signatureHex) {
+    if (typeof secret !== 'string' || !secret.trim() || typeof signatureHex !== 'string') {
+      return false;
+    }
+    const normalized = signatureHex.trim().toLowerCase();
+    if (!/^[a-f0-9]{64}$/.test(normalized)) {
+      return false;
+    }
+    const expected = this.signPayload(secret, payload);
+    return crypto.timingSafeEqual(Buffer.from(expected, 'hex'), Buffer.from(normalized, 'hex'));
   }
 }
 
