@@ -119,12 +119,15 @@ exports.getMyApis = asyncHandler(async (req, res) => {
     query.status = status;
   }
 
-  if (search && search.trim()) {
-    query.name = { $regex: search.trim(), $options: 'i' };
+  if (typeof search === 'string' && search.trim()) {
+    const safe = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    query.name = { $regex: safe, $options: 'i' };
   }
 
-  const pageNum = parseInt(page, 10) || 1;
-  const limitNum = parseInt(limit, 10) || 10;
+  const parsedPage = Number(page);
+  const parsedLimit = Number(limit);
+  const pageNum = Number.isInteger(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
+  const limitNum = Number.isInteger(parsedLimit) && parsedLimit >= 1 ? Math.min(parsedLimit, 100) : 10;
   const skip = (pageNum - 1) * limitNum;
 
   const total = await API.countDocuments(query);
@@ -433,15 +436,22 @@ exports.createEndpoint = asyncHandler(async (req, res) => {
 
 // @route   PUT /api/provider/endpoints/:id
 exports.updateEndpoint = asyncHandler(async (req, res) => {
-  const endpoint = await APIEndpoint.findByIdAndUpdate(req.params.id, req.body, {
-    new: true,
-    runValidators: true,
-  });
-
-  if (!endpoint) {
+  const allowed = ['name', 'method', 'path', 'description', 'headers', 'parameters', 'requestBody', 'responses', 'mockResponse', 'order'];
+  const payload = {};
+  for (const key of allowed) {
+    if (Object.prototype.hasOwnProperty.call(req.body || {}, key) && req.body[key] !== undefined) {
+      payload[key] = req.body[key];
+    }
+  }
+  const existing = await APIEndpoint.findById(req.params.id);
+  if (!existing) {
     return res.status(404).json({ success: false, message: 'Endpoint not found' });
   }
-
+  const parentApi = await API.findById(existing.api);
+  if (parentApi && parentApi.provider.toString() !== req.user._id.toString() && req.user.role !== 'admin') {
+    return res.status(403).json({ success: false, message: 'Not authorized to update this endpoint' });
+  }
+  const endpoint = await APIEndpoint.findByIdAndUpdate(req.params.id, payload, { new: true, runValidators: true });
   res.status(200).json({ success: true, data: endpoint });
 });
 
@@ -450,6 +460,10 @@ exports.deleteEndpoint = asyncHandler(async (req, res) => {
   const endpoint = await APIEndpoint.findById(req.params.id);
   if (!endpoint) {
     return res.status(404).json({ success: false, message: 'Endpoint not found' });
+  }
+  const parentApi = await API.findById(endpoint.api);
+  if (parentApi && parentApi.provider.toString() !== req.user._id.toString() && req.user.role !== 'admin') {
+    return res.status(403).json({ success: false, message: 'Not authorized to delete this endpoint' });
   }
 
   await endpoint.deleteOne();
