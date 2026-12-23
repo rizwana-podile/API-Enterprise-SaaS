@@ -26,6 +26,9 @@ export const Modal = ({ isOpen, onClose, title, children, maxWidth = 'max-w-xl' 
 
         {/* Modal Dialog */}
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={title}
           className={`inline-block w-full ${maxWidth} p-6 my-8 text-left align-middle transition-all transform bg-slate-900 border border-slate-800 shadow-2xl rounded-2xl relative z-10`}
         >
           <div className="flex items-center justify-between pb-4 border-b border-slate-800">
