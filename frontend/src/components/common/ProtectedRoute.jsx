@@ -21,7 +21,7 @@ export default function ProtectedRoute({ children, allowedRoles }) {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  if (allowedRoles && !allowedRoles.includes(user.role)) {
+  if (Array.isArray(allowedRoles) && allowedRoles.length > 0 && !allowedRoles.includes(user.role)) {
     // Redirect to user's authorized home
     if (user.role === 'admin') return <Navigate to="/admin" replace />;
     if (user.role === 'provider') return <Navigate to="/provider" replace />;
