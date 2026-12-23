@@ -1,14 +1,23 @@
-﻿const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
+const jwt = require('jsonwebtoken');
+let devJwtFallback = null;
+const resolveSecret = () => {
+  const s = process.env.JWT_SECRET && process.env.JWT_SECRET.trim();
+  if (s) return s;
+  if (process.env.NODE_ENV === 'production') throw new Error('JWT_SECRET must be set in production.');
+  if (!devJwtFallback) devJwtFallback = crypto.randomBytes(32).toString('hex');
+  return devJwtFallback;
+};
 const User = require('../models/User');
 
 const protect = async (req, res, next) => {
   let token;
 
   if (
-    req.headers.authorization &&
-    req.headers.authorization.startsWith('Bearer')
+    typeof req.headers?.authorization === 'string'
   ) {
-    token = req.headers.authorization.split(' ')[1];
+    const parts = req.headers.authorization.trim().split(/\s+/);
+    if (parts.length === 2 && parts[0].toLowerCase() === 'bearer') token = parts[1];
   }
 
   if (!token) {
@@ -21,7 +30,8 @@ const protect = async (req, res, next) => {
   try {
     const decoded = jwt.verify(
       token,
-      process.env.JWT_SECRET || 'super_secret_jwt_key_api_marketplace_development_2025_secure'
+      resolveSecret(),
+      { algorithms: ['HS256'] }
     );
 
     const user = await User.findById(decoded.id).select('-password');
