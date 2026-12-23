@@ -3,11 +3,12 @@ import { Star } from 'lucide-react';
 
 export const StarRating = ({ rating = 0, onRate, size = 'w-4 h-4', readOnly = true }) => {
   return (
-    <div className="flex items-center gap-1">
+    <div role="group" aria-label={`Rating ${Math.max(0, Math.min(5, Number(rating) || 0))} out of 5`} className="flex items-center gap-1">
       {[1, 2, 3, 4, 5].map((star) => (
         <button
           type="button"
           key={star}
+          aria-label={`Rate ${star} star${star > 1 ? 's' : ''}`}
           disabled={readOnly}
           onClick={() => onRate && onRate(star)}
           className={`${readOnly ? 'cursor-default' : 'cursor-pointer hover:scale-110'} transition-transform`}
