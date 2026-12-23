@@ -1,4 +1,4 @@
-﻿const mongoose = require('mongoose');
+const mongoose = require('mongoose');
 
 const invoiceSchema = new mongoose.Schema(
   {
@@ -51,7 +51,7 @@ const invoiceSchema = new mongoose.Schema(
     lineItems: [
       {
         description: { type: String, required: true },
-        amount: { type: Number, required: true },
+        amount: { type: Number, required: true, min: 0 },
         quantity: { type: Number, default: 1 },
       },
     ],
