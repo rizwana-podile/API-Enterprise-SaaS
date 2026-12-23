@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   backend-unit-tests:
     runs-on: ubuntu-latest
@@ -18,7 +21,10 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - name: Install backend dependencies
         run: npm --prefix backend ci
-      - name: Syntax check controllers and services
-        run: node --check backend/src/server.js
+      - name: Syntax check all backend JavaScript files
+        run: |
+          for f in $(find backend/src -name '*.js'); do
+            node --check "$f"
+          done
       - name: Run backend unit tests
         run: npm --prefix backend test -- tests/unit/
