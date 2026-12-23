@@ -1,4 +1,4 @@
-﻿const errorHandler = (err, req, res, next) => {
+const errorHandler = (err, req, res, next) => {
   let error = { ...err };
   error.message = err.message;
 
@@ -12,16 +12,16 @@
 
   // Mongoose duplicate key
   if (err.code === 11000) {
-    const field = Object.keys(err.keyValue)[0];
+    const field = Object.keys(err.keyValue || {})[0] || 'field';
     const message = `Duplicate value entered for '${field}'. Please use another value.`;
     return res.status(400).json({ success: false, message });
   }
 
   // Mongoose validation error
   if (err.name === 'ValidationError') {
-    const message = Object.values(err.errors)
-      .map((val) => val.message)
-      .join(', ');
+    const message = Object.values(err.errors || {})
+      .map((val) => val && val.message).filter(Boolean)
+      .join(', ') || 'Validation failed';
     return res.status(400).json({ success: false, message });
   }
 
